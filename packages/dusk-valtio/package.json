@@ -19,7 +19,6 @@
         "url": "https://github.com/xams-creator"
     },
     "peerDependencies": {
-        "lodash": ">=4",
         "react": ">=18",
         "react-dom": ">=18"
     },

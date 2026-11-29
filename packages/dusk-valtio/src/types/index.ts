@@ -5,7 +5,7 @@ export type DerivedReturnType<D extends Derived> = Readonly<{
     [K in keyof D]: ReturnType<D[K]>
 }>
 
-export interface CreateValtioModelOptions<S, A, D extends Derived<S>> extends ValtioModelLifecycle<S, A, D> {
+export interface CreateValtioModelOptions<S extends object = any, A extends object = any, D extends Derived<S> = Derived<S>> extends ValtioModelLifecycle<S, A, D> {
     namespace: string;
     initialState: S | InitialStateProvider<S>;
     actions?: A & ThisType<ValtioModel<S, A, D> & A & S & DerivedReturnType<D>>;
@@ -14,16 +14,16 @@ export interface CreateValtioModelOptions<S, A, D extends Derived<S>> extends Va
 }
 
 
-export interface ValtioModel<S = any, A = any, D extends Derived = Derived<S>> extends ValtioModelLifecycle<S, A, D> {
+export interface ValtioModel<S extends object = any, A extends object = any, D extends Derived = Derived<S>> extends ValtioModelLifecycle<S, A, D> {
     readonly $namespace: string;
     $state: S;
     // $actions: WithUnderscorePrefix<A>;// todo 拼接 _add 已完成
     $actions: A;
     $methods: A;
     $reset: () => void;
-    $plugins: DvPlugin<S, A, D>[];
+    $plugins: DvPlugin[];
 
-    $derived: Readonly<DerivedReturnType<D>>;
+    $derived: DerivedReturnType<D>;
 }
 
 export type WithUnderscorePrefix<T> = T & {
@@ -33,23 +33,23 @@ export type WithUnderscorePrefix<T> = T & {
 
 export type InitialStateProvider<S> = (namespace: string) => S;
 
-export type ThisTypeValtioModelLifecycle<S, A, D extends Derived> =
+export type ThisTypeValtioModelLifecycle<S extends object, A extends object, D extends Derived<S>> =
     A
     & S
     & DerivedReturnType<D>
-    & Omit<ValtioModel<S, A, D>, | 'onInitialization' | 'onFinalize' | 'onStateChange'>
+    & Omit<ValtioModel<S, A, D>, | 'onInitialization' | 'onFinalize' | 'onStateChange' | '$derived'>
 
-export interface ValtioModelLifecycle<S, A, D extends Derived> {
+export interface ValtioModelLifecycle<S extends object = any, A extends object = any, D extends Derived<S> = Derived<S>> {
     onInitialization?: (this: ThisTypeValtioModelLifecycle<S, A, D>) => void;
     onFinalize?: (this: ThisTypeValtioModelLifecycle<S, A, D>) => void;
     onStateChange?: (
         this: ThisTypeValtioModelLifecycle<S, A, D>,
-        oldState: Snapshot<S>,
-        newState: Snapshot<S>,
+        oldState: Readonly<Snapshot<S> & DerivedReturnType<D>>,
+        newState: Readonly<Snapshot<S> & DerivedReturnType<D>>,
     ) => void;
 }
 
-export interface CreateValtioModelInterceptorOptions<S = any, A = any, D extends Derived = Derived> {
+export interface CreateValtioModelInterceptorOptions<S extends object = any, A extends object = any, D extends Derived = Derived<S>> {
     sync?: DuskValtio.ApplyFunction<DvPluginContext<S, A, D>>[];
     async?: DuskValtio.AsyncApplyFunction<DvPluginContext<S, A, D>>[];
 }
@@ -73,7 +73,7 @@ export interface DuskValtioManager {
 }
 
 
-export interface DvPlugin<S = any, A = any, D extends Derived<S> = any> {
+export interface DvPlugin<S extends object = any, A extends object = any, D extends Derived<S> = Derived<S>> {
     name: string;
     order?: number;
     enable?: boolean;
@@ -90,8 +90,8 @@ export interface DvPlugin<S = any, A = any, D extends Derived<S> = any> {
     };
 }
 
-export interface DvPluginContext<S = any, A = any, D extends Derived = Derived> {
-    model: ValtioModel;
+export interface DvPluginContext<S extends object = any, A extends object = any, D extends Derived = Derived<S>> {
+    model: ValtioModel<S, A, D>;
     params: any[];
     origin: { target: Function; thisArg: any; argArray: any[] };
 }

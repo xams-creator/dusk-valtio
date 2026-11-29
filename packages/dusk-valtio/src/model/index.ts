@@ -1,12 +1,11 @@
-import { isEqual } from 'lodash';
-import { proxy, ref, snapshot, subscribe } from 'valtio';
+import { proxy, snapshot, subscribe } from 'valtio';
 import {
     CreateValtioModelInterceptorOptions,
     CreateValtioModelOptions, DuskValtio, DvPluginContext, Derived, DerivedReturnType,
-    ValtioModel,
+    ValtioModel, ValtioModelLifecycle,
 } from '@/types';
 
-import { _proxy, _proxyNoSetter, isAsyncFunction } from '@/common';
+import { _proxy, isAsyncFunction } from '@/common';
 import { deepClone } from 'valtio/utils';
 import { plugins as _plugins, getInterceptorApplyFunctions, applyFunctions, asyncApplyFunctions } from '@/plugin';
 import { computed } from 'valtio-reactive';
@@ -127,14 +126,15 @@ export function createValtioModel<S extends object, A extends object, D extends 
         plugin.setup?.(ctx, options);
     });
 
-    createSubscribe(model);
+    const lifecycle = {} as ValtioModelLifecycle<S, A, D>;
     if (onStateChange) {
-        model.onStateChange = onStateChange?.bind(ctx);
+        lifecycle.onStateChange = onStateChange?.bind(ctx);
     }
     if (onInitialization) {
-        model.onInitialization = onInitialization?.bind(ctx);
-        onInitialization.call(ctx);
+        lifecycle.onInitialization = onInitialization?.bind(ctx);
+        lifecycle.onInitialization.call(ctx);
     }
+    createSubscribe(model, lifecycle);
     return ctx;
 }
 
@@ -157,12 +157,15 @@ function createInterceptedAction<F extends Function>(
     }
 }
 
-function createSubscribe<S extends object = any, A extends object = any, D extends Derived<S> = Derived<S>>(model: ValtioModel<S, A, D>) {
+function createSubscribe<S extends object = any, A extends object = any, D extends Derived<S> = Derived<S>>(
+    model: ValtioModel<S, A, D>,
+    lifecycle: ValtioModelLifecycle<S, A, D>,
+) {
     let oldState = snapshot(model.$state);
     subscribe(model.$state, () => {
         const newState = snapshot(model.$state);
-        if (!isEqual(oldState, newState)) {
-            (model as ValtioModel<S, any>).onStateChange?.(oldState, newState);
+        if (oldState !== newState) {
+            (lifecycle as any)?.onStateChange?.(oldState, newState);
             oldState = newState;
         }
     });
