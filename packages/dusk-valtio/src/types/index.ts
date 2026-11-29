@@ -5,7 +5,7 @@ export type DerivedReturnType<D extends Derived> = Readonly<{
     [K in keyof D]: ReturnType<D[K]>
 }>
 
-export interface CreateValtioModelOptions<S, A, D extends Derived> extends ValtioModelLifecycle<S, A, D> {
+export interface CreateValtioModelOptions<S, A, D extends Derived<S>> extends ValtioModelLifecycle<S, A, D> {
     namespace: string;
     initialState: S | InitialStateProvider<S>;
     actions?: A & ThisType<ValtioModel<S, A, D> & A & S & DerivedReturnType<D>>;
@@ -14,7 +14,7 @@ export interface CreateValtioModelOptions<S, A, D extends Derived> extends Valti
 }
 
 
-export interface ValtioModel<S = any, A = any, D extends Derived = any> extends ValtioModelLifecycle<S, A, D> {
+export interface ValtioModel<S = any, A = any, D extends Derived = Derived<S>> extends ValtioModelLifecycle<S, A, D> {
     readonly $namespace: string;
     $state: S;
     // $actions: WithUnderscorePrefix<A>;// todo 拼接 _add 已完成
@@ -23,7 +23,7 @@ export interface ValtioModel<S = any, A = any, D extends Derived = any> extends 
     $reset: () => void;
     $plugins: DvPlugin<S, A, D>[];
 
-    $derived: Readonly<D>;
+    $derived: Readonly<DerivedReturnType<D>>;
 }
 
 export type WithUnderscorePrefix<T> = T & {
@@ -49,9 +49,9 @@ export interface ValtioModelLifecycle<S, A, D extends Derived> {
     ) => void;
 }
 
-export interface CreateValtioModelInterceptorOptions {
-    sync?: DuskValtio.ApplyFunction<ValtioModel>[];
-    async?: DuskValtio.AsyncApplyFunction<ValtioModel>[];
+export interface CreateValtioModelInterceptorOptions<S = any, A = any, D extends Derived = Derived> {
+    sync?: DuskValtio.ApplyFunction<DvPluginContext<S, A, D>>[];
+    async?: DuskValtio.AsyncApplyFunction<DvPluginContext<S, A, D>>[];
 }
 
 
@@ -82,16 +82,16 @@ export interface DvPlugin<S = any, A = any, D extends Derived<S> = any> {
 
     interceptor?: {
         sync?: {
-            apply: DuskValtio.ApplyFunction<DvPluginContext>
+            apply: DuskValtio.ApplyFunction<DvPluginContext<S, A, D>>
         }
         async?: {
-            apply: DuskValtio.AsyncApplyFunction<DvPluginContext>
+            apply: DuskValtio.AsyncApplyFunction<DvPluginContext<S, A, D>>
         }
     };
 }
 
-export interface DvPluginContext {
+export interface DvPluginContext<S = any, A = any, D extends Derived = Derived> {
     model: ValtioModel;
     params: any[];
-    origin: any;
+    origin: { target: Function; thisArg: any; argArray: any[] };
 }

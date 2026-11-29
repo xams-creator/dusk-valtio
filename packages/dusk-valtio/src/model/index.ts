@@ -48,7 +48,7 @@ export function createValtioModel<S extends object, A extends object, D extends 
         $plugins: [..._plugins, ...plugins],
 
         // 方式1: 可以$derived.set，但是下次修改依赖会被刷掉，不允许 model set，因为被 Proxy 拦截了，可以使用 useDerived 监听
-        $derived: {} as D,
+        $derived: {} as DerivedReturnType<D>,
 
         // 方式2: 严格不允许$derived.set,但是无法使用useDerived
         // $derived: proxy({}) as D,
@@ -154,7 +154,7 @@ function createInterceptedAction<F extends Function>(
     }
 }
 
-function createSubscribe<S extends object = any, A extends object = any>(model: ValtioModel<S, A>) {
+function createSubscribe<S extends object = any, A extends object = any, D extends Derived<S> = Derived<S>>(model: ValtioModel<S, A, D>) {
     let oldState = snapshot(model.$state);
     subscribe(model.$state, () => {
         const newState = snapshot(model.$state);
