@@ -66,6 +66,9 @@ export function createValtioModel<S extends object, A extends object, D extends 
             return prop in target || prop in model.$actions || prop in model.$state;
         },
         set(target, prop, value) {
+            if (prop in model.$derived) {
+                throw new Error(`Cannot set derived "${String(prop)}"`);
+            }
             if (prop in model.$state) {
                 model.$state[prop] = value;
             } else {
