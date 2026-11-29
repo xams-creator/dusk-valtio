@@ -1,19 +1,28 @@
 import { isEqual } from 'lodash';
-import { proxy, snapshot, subscribe } from 'valtio';
+import { proxy, ref, snapshot, subscribe } from 'valtio';
 import {
     CreateValtioModelInterceptorOptions,
-    CreateValtioModelOptions, DuskValtio, DvPluginContext,
+    CreateValtioModelOptions, DuskValtio, DvPluginContext, Derived, DerivedReturnType,
     ValtioModel,
 } from '@/types';
 
-import { _proxy, isAsyncFunction } from '@/common';
+import { _proxy, _proxyNoSetter, isAsyncFunction } from '@/common';
 import { deepClone } from 'valtio/utils';
 import { plugins as _plugins, getInterceptorApplyFunctions, applyFunctions, asyncApplyFunctions } from '@/plugin';
+import { computed } from 'valtio-reactive';
 
-export function createValtioModel<S extends object, A extends object>(
-    options: CreateValtioModelOptions<S, A>,
-): ValtioModel<S, A> & A & S {
-    const { namespace, actions = {}, initialState, onInitialization, onStateChange, plugins = [] } = options;
+export function createValtioModel<S extends object, A extends object, D extends Derived<S>>(
+    options: CreateValtioModelOptions<S, A, D>,
+): ValtioModel<S, A, D> & A & S & DerivedReturnType<D> {
+    const {
+        namespace,
+        actions = {},
+        derived = {},
+        initialState,
+        onInitialization,
+        onStateChange,
+        plugins = [],
+    } = options;
     if (!namespace) {
         throw new Error('`namespace` is a required option for model');
     }
@@ -24,7 +33,7 @@ export function createValtioModel<S extends object, A extends object>(
     }
     const state = typeof initialState == 'function' ? initialState(namespace) : initialState;
     const $state = proxy(deepClone(state));
-    const model: ValtioModel<S, A> = {
+    const model: ValtioModel<S, A, D> = {
         $namespace: namespace,
         $state,
         // $actions: actions as WithUnderscorePrefix<A>,    // todo 拼接 _add 已完成
@@ -37,6 +46,12 @@ export function createValtioModel<S extends object, A extends object>(
             });
         },
         $plugins: [..._plugins, ...plugins],
+
+        // 方式1: 可以$derived.set，但是下次修改依赖会被刷掉，不允许 model set，因为被 Proxy 拦截了，可以使用 useDerived 监听
+        $derived: {} as D,
+
+        // 方式2: 严格不允许$derived.set,但是无法使用useDerived
+        // $derived: proxy({}) as D,
     };
 
     const ctx = new Proxy(model, {
@@ -58,11 +73,31 @@ export function createValtioModel<S extends object, A extends object>(
             }
             return true;
         },
-    }) as ValtioModel<S, A> & A & S;
+    }) as ValtioModel<S, A, D> & A & S & DerivedReturnType<D>;
 
     for (const name of Object.keys(state)) {
+        // 可以让model.出$state 的属性
         _proxy(model, '$state', name);
     }
+
+    const _derived = {};
+    for (const key of Object.keys(derived)) {
+        const fn = derived[key];
+        if (typeof fn === 'function') {
+            // 1.
+            _derived[key] = fn.bind($state);
+            Object.defineProperty($state, key, { get: _derived[key], enumerable: false });
+            // 2.JSON.stringify($state) 无值  JSON.stringify($derived) 有值,不允许 $derived.set
+            // model.$derived[key] = fn.bind(model.$state);
+            // Object.defineProperty($state, key, { get: model.$derived[key], enumerable: false });
+            // Object.defineProperty(model.$derived, key, { get: () => $state[key], enumerable: true });
+
+            // common部分，允许model直接访问$derived.xxx
+            _proxy(model, '$derived', key);
+        }
+    }
+    // 方式1 必备 转换对象为proxy
+    model.$derived = computed(_derived as any);
 
     const interceptorOptions: CreateValtioModelInterceptorOptions = {
         sync: [],
@@ -77,6 +112,7 @@ export function createValtioModel<S extends object, A extends object>(
     for (const name of Object.keys(model.$actions)) {
         const fn = model.$actions[name];
         if (typeof fn === 'function') {
+            // 存私有无插件函数
             model.$methods[name] = fn.bind(ctx);
             model.$actions[name] = createInterceptedAction(fn, ctx, interceptorOptions).bind(ctx);
             // model.$actions['_' + name] = fn.bind(ctx);
@@ -148,7 +184,7 @@ function createSyncMiddlewarePipeline(
     middlewares: DuskValtio.ApplyFunction<any>[],
     model: any,
 ) {
-    return function (target: Function, thisArg: any, argArray: any[]): any {
+    return function(target: Function, thisArg: any, argArray: any[]): any {
         const ctx = createMiddlewareContext(model, argArray, { target, thisArg, argArray });
         const dispatch = makeDispatcher(
             middlewares.length,
@@ -163,7 +199,7 @@ function createAsyncMiddlewarePipeline(
     middlewares: DuskValtio.AsyncApplyFunction<any>[],
     model: any,
 ) {
-    return async function (target: Function, thisArg: any, argArray: any[]): Promise<any> {
+    return async function(target: Function, thisArg: any, argArray: any[]): Promise<any> {
         const ctx = createMiddlewareContext(model, argArray, { target, thisArg, argArray });
         const dispatch = makeDispatcher(
             middlewares.length,

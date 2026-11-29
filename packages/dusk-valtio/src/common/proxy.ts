@@ -17,3 +17,13 @@ export function _proxy(target, sourceKey, key) {
     Object.defineProperty(target, key, sharedPropertyDefinition);
 }
 
+export function _proxyNoSetter(target, sourceKey, key) {
+    Object.defineProperty(target, key, {
+        enumerable: true,
+        configurable: true,
+        get: function proxyGetter() {
+            return this[sourceKey][key];
+        },
+        set: noop,
+    });
+}
