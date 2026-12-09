@@ -21,6 +21,7 @@ export interface ValtioModel<S extends object = any, A extends object = any, D e
     $actions: A;
     $methods: A;
     $reset: () => void;
+    $$reset: () => void;
     $plugins: DvPlugin[];
 
     $derived: DerivedReturnType<D>;
@@ -79,6 +80,12 @@ export interface DvPlugin<S extends object = any, A extends object = any, D exte
     enable?: boolean;
 
     setup?: (model: ValtioModel<S, A, D>, options: CreateValtioModelOptions<S, A, D>) => void;
+
+    // model 状态初始化之前
+    beforeInitialization?: (model: ValtioModel<S, A, D>, options: CreateValtioModelOptions<S, A, D>) => void;
+
+    // model 状态初始化之后
+    afterInitialization?: (model: ValtioModel<S, A, D>, options: CreateValtioModelOptions<S, A, D>) => void;
 
     interceptor?: {
         sync?: {

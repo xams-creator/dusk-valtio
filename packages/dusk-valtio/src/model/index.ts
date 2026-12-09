@@ -32,6 +32,13 @@ export function createValtioModel<S extends object, A extends object, D extends 
     }
     const state = typeof initialState == 'function' ? initialState(namespace) : initialState;
     const $state = proxy(deepClone(state));
+
+    function reset(_initialState: S){
+        Object.keys(_initialState).forEach(key => {
+            $state[key] = _initialState[key];
+        });
+    }
+
     const model: ValtioModel<S, A, D> = {
         $namespace: namespace,
         $state,
@@ -39,10 +46,14 @@ export function createValtioModel<S extends object, A extends object, D extends 
         $actions: actions as A,
         $methods: {} as A,
         $reset() {
-            const initialState = deepClone(state);
-            Object.keys(initialState).forEach(key => {
-                $state[key] = initialState[key];
-            });
+            reset(deepClone(state))
+        },
+        $$reset() {
+            if (typeof initialState == 'function') {
+                reset(initialState(namespace))
+                return;
+            }
+            this.$reset();
         },
         $plugins: [..._plugins, ...plugins],
 
@@ -132,7 +143,13 @@ export function createValtioModel<S extends object, A extends object, D extends 
     }
     if (onInitialization) {
         lifecycle.onInitialization = onInitialization?.bind(ctx);
+        // model.$plugins.forEach(plugin => {
+        //     plugin.beforeInitialization?.(ctx, options);
+        // });
         lifecycle.onInitialization.call(ctx);
+        // model.$plugins.forEach(plugin => {
+        //     plugin.afterInitialization?.(ctx, options);
+        // });
     }
     createSubscribe(model, lifecycle);
     return ctx;
