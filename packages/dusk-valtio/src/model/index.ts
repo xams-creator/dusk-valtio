@@ -33,7 +33,7 @@ export function createValtioModel<S extends object, A extends object, D extends 
     const state = typeof initialState == 'function' ? initialState(namespace) : initialState;
     const $state = proxy(deepClone(state));
 
-    function reset(_initialState: S){
+    function reset(_initialState: S) {
         Object.keys(_initialState).forEach(key => {
             $state[key] = _initialState[key];
         });
@@ -46,11 +46,11 @@ export function createValtioModel<S extends object, A extends object, D extends 
         $actions: actions as A,
         $methods: {} as A,
         $reset() {
-            reset(deepClone(state))
+            reset(deepClone(state));
         },
         $$reset() {
             if (typeof initialState == 'function') {
-                reset(initialState(namespace))
+                reset(initialState(namespace));
                 return;
             }
             this.$reset();
@@ -99,7 +99,10 @@ export function createValtioModel<S extends object, A extends object, D extends 
         if (typeof fn === 'function') {
             // 1.
             _derived[key] = fn.bind($state);
-            Object.defineProperty($state, key, { get: _derived[key], enumerable: false });
+            Object.defineProperty($state, key, {
+                get: ()=> model.$derived[key], enumerable: false
+            });
+            // Object.defineProperty($state, key, { get: _derived[key], enumerable: false });
             // 2.JSON.stringify($state) 无值  JSON.stringify($derived) 有值,不允许 $derived.set
             // model.$derived[key] = fn.bind(model.$state);
             // Object.defineProperty($state, key, { get: model.$derived[key], enumerable: false });

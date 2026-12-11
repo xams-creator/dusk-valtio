@@ -1,8 +1,11 @@
 import { useSnapshot, Snapshot } from 'valtio';
 import { Derived, DerivedReturnType, ValtioModel } from '@/types';
 
-export function useDuskValtioSnapshot<S extends object>(model: ValtioModel<S>) {
-    return useSnapshot(model.$state);
+export function useDVSnapshot<S extends object, A extends object, D extends Derived<S>>(
+    model: ValtioModel<S, A, D>,
+    options?: { sync?: boolean },
+): Snapshot<S> {
+    return useSnapshot(model.$state, options) as Snapshot<S>;
 }
 
 export function useSnapshotWithDerived<S extends object, A extends object, D extends Derived<S>>(
@@ -15,7 +18,7 @@ export function useSnapshotWithDerived<S extends object, A extends object, D ext
 
 export function useDerivedSnapshot<S extends object, A extends object, D extends Derived<S>>(
     model: ValtioModel<S, A, D>,
-    options?: { sync?: boolean }
+    options?: { sync?: boolean },
 ) {
     return useSnapshot(model.$derived, options) as Snapshot<DerivedReturnType<D>>;
 }
