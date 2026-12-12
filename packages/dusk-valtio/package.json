@@ -1,6 +1,6 @@
 {
     "name": "@xams-framework/dusk-valtio",
-    "version": "1.3.3",
+    "version": "1.4.2",
     "type": "module",
     "scripts": {
         "dev": "vite --force",
@@ -26,8 +26,8 @@
         "dist",
         "README.md"
     ],
-    "main": "./dist/dusk-valtio.js",
-    "module": "./dist/dusk-valtio.js",
+    "main": "./dist/dv.js",
+    "module": "./dist/dv.js",
     "types": "./dist/index.d.ts",
     "dependencies": {
         "valtio": "^2.3.2",
@@ -35,6 +35,7 @@
     },
     "devDependencies": {
         "@commitlint/cli": "^19.3.0",
+        "oxc-transform-react": "^0.156.0",
         "@commitlint/config-conventional": "^19.2.2",
         "@eslint/js": "^9.39.4",
         "@rolldown/plugin-babel": "^0.2.2",
@@ -52,7 +53,7 @@
         "prettier": "^3.8.1",
         "typescript": "~5.9.3",
         "typescript-eslint": "^8.57.0",
-        "vite": "^8.3.8",
+        "vite": "8.4.1",
         "vite-plugin-dts": "^4.5.4",
         "vitest": "^4.1.12",
         "yorkie": "^2.0.0"

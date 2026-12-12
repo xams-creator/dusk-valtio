@@ -45,8 +45,8 @@ export interface ValtioModelLifecycle<S extends object = any, A extends object =
     onFinalize?: (this: ThisTypeValtioModelLifecycle<S, A, D>) => void;
     onStateChange?: (
         this: ThisTypeValtioModelLifecycle<S, A, D>,
-        oldState: Readonly<Snapshot<S> & DerivedReturnType<D>>,
         newState: Readonly<Snapshot<S> & DerivedReturnType<D>>,
+        oldState: Readonly<Snapshot<S> & DerivedReturnType<D>>,
     ) => void;
 }
 

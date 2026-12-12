@@ -100,7 +100,7 @@ export function createValtioModel<S extends object, A extends object, D extends 
             // 1.
             _derived[key] = fn.bind($state);
             Object.defineProperty($state, key, {
-                get: ()=> model.$derived[key], enumerable: false
+                get: () => model.$derived[key], enumerable: false,
             });
             // Object.defineProperty($state, key, { get: _derived[key], enumerable: false });
             // 2.JSON.stringify($state) 无值  JSON.stringify($derived) 有值,不允许 $derived.set
@@ -185,7 +185,7 @@ function createSubscribe<S extends object = any, A extends object = any, D exten
     subscribe(model.$state, () => {
         const newState = snapshot(model.$state);
         if (oldState !== newState) {
-            (lifecycle as any)?.onStateChange?.(oldState, newState);
+            (lifecycle as any)?.onStateChange?.(newState, oldState);
             oldState = newState;
         }
     });
