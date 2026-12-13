@@ -10,6 +10,11 @@ import { deepClone } from 'valtio/utils';
 import { plugins as _plugins, getInterceptorApplyFunctions, applyFunctions, asyncApplyFunctions } from '@/plugin';
 import { computed } from 'valtio-reactive';
 
+export function createStore<S extends object, A extends object, D extends Derived<S>>(
+    options: CreateValtioModelOptions<S, A, D>): ValtioModel<S, A, D> & A & S & DerivedReturnType<D> {
+    return createValtioModel(options);
+}
+
 export function createValtioModel<S extends object, A extends object, D extends Derived<S>>(
     options: CreateValtioModelOptions<S, A, D>,
 ): ValtioModel<S, A, D> & A & S & DerivedReturnType<D> {
