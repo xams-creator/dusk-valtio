@@ -26,8 +26,8 @@ export function useDerivedSnapshot<S extends object, A extends object, D extends
 
 export function useSelector<S extends object, A extends object, D extends Derived<S>, R>(
     model: ValtioModel<S, A, D>,
-    getSnapshot: (state: S) => R,
+    getSnapshot: (state: S & DerivedReturnType<D>) => R,
 ) {
-    return useTrackedSnapshot(model.$state, getSnapshot);
+    return useTrackedSnapshot(model.$state as S & DerivedReturnType<D>, getSnapshot);
 }
 
