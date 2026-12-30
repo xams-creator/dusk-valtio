@@ -26,11 +26,13 @@ const vm = createValtioModel({
 export default function createAppValtioLoading() {
     return definePlugin({
         name: "app-valtio-loading",
+        setup(ctx){
+
+        },
         interceptor: {
             sync: {
                 async apply(ctx, next) {
                     try {
-
                         console.log(`[valtio-loading] begin... ${ctx.origin.target.name}`);
                         vm.start();
                         return await next();
