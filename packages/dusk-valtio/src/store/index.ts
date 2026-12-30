@@ -1,23 +1,24 @@
 import { proxy, snapshot, subscribe } from 'valtio';
 import {
-    CreateValtioModelInterceptorOptions,
-    CreateValtioModelOptions, DuskValtio, DvPluginContext, Derived, DerivedReturnType,
-    ValtioModel, ValtioModelLifecycle,
+    CreateStoreInterceptorOptions,
+    CreateStoreOptions,
+    DvPluginContext,
+    Derived,
+    DerivedReturnType,
+    UnifiedApply,
+    Store,
+    StoreLifecycle,
 } from '@/types';
 
-import { _proxy, isAsyncFunction } from '@/common';
+import { _proxy, isAsyncFunction, isThenable } from '@/common';
 import { deepClone } from 'valtio/utils';
-import { plugins as _plugins, getInterceptorApplyFunctions, applyFunctions, asyncApplyFunctions } from '@/plugin';
+import { plugins as _plugins, getInterceptorApplyFunctions, applyFunctions } from '@/plugin';
+import { withCallFrame, type CallFrame } from '@/plugin/context';
 import { computed } from 'valtio-reactive';
 
 export function createStore<S extends object, A extends object, D extends Derived<S>>(
-    options: CreateValtioModelOptions<S, A, D>): ValtioModel<S, A, D> & A & S & DerivedReturnType<D> {
-    return createValtioModel(options);
-}
-
-export function createValtioModel<S extends object, A extends object, D extends Derived<S>>(
-    options: CreateValtioModelOptions<S, A, D>,
-): ValtioModel<S, A, D> & A & S & DerivedReturnType<D> {
+    options: CreateStoreOptions<S, A, D>,
+): Store<S, A, D> & A & S & DerivedReturnType<D> {
     const {
         namespace,
         actions = {},
@@ -44,10 +45,9 @@ export function createValtioModel<S extends object, A extends object, D extends 
         });
     }
 
-    const model: ValtioModel<S, A, D> = {
+    const model: Store<S, A, D> = {
         $namespace: namespace,
         $state,
-        // $actions: actions as WithUnderscorePrefix<A>,    // todo 拼接 _add 已完成
         $actions: actions as A,
         $methods: {} as A,
         $reset() {
@@ -61,12 +61,7 @@ export function createValtioModel<S extends object, A extends object, D extends 
             this.$reset();
         },
         $plugins: [..._plugins, ...plugins],
-
-        // 方式1: 可以$derived.set，但是下次修改依赖会被刷掉，不允许 model set，因为被 Proxy 拦截了，可以使用 useDerived 监听
         $derived: {} as DerivedReturnType<D>,
-
-        // 方式2: 严格不允许$derived.set,但是无法使用useDerived
-        // $derived: proxy({}) as D,
     };
 
     const ctx = new Proxy(model, {
@@ -91,10 +86,9 @@ export function createValtioModel<S extends object, A extends object, D extends 
             }
             return true;
         },
-    }) as ValtioModel<S, A, D> & A & S & DerivedReturnType<D>;
+    }) as Store<S, A, D> & A & S & DerivedReturnType<D>;
 
     for (const name of Object.keys(state)) {
-        // 可以让model.出$state 的属性
         _proxy(model, '$state', name);
     }
 
@@ -102,41 +96,34 @@ export function createValtioModel<S extends object, A extends object, D extends 
     for (const key of Object.keys(derived)) {
         const fn = derived[key];
         if (typeof fn === 'function') {
-            // 1.
             _derived[key] = fn.bind($state);
             Object.defineProperty($state, key, {
                 get: () => model.$derived[key], enumerable: false,
             });
-            // Object.defineProperty($state, key, { get: _derived[key], enumerable: false });
-            // 2.JSON.stringify($state) 无值  JSON.stringify($derived) 有值,不允许 $derived.set
-            // model.$derived[key] = fn.bind(model.$state);
-            // Object.defineProperty($state, key, { get: model.$derived[key], enumerable: false });
-            // Object.defineProperty(model.$derived, key, { get: () => $state[key], enumerable: true });
-
-            // common部分，允许model直接访问$derived.xxx
             _proxy(model, '$derived', key);
         }
     }
-    // 方式1 必备 转换对象为proxy
     model.$derived = computed(_derived as any);
 
-    const interceptorOptions: CreateValtioModelInterceptorOptions = {
-        sync: [],
-        async: [],
+    // 统一收集局部插件拦截器，不再区分 sync / async
+    const interceptorOptions: CreateStoreInterceptorOptions = {
+        apply: [],
     };
     plugins?.forEach(plugin => {
-        const [applyFunctions, asyncApplyFunctions] = getInterceptorApplyFunctions(plugin);
-        interceptorOptions.sync?.push(...applyFunctions);
-        interceptorOptions.async?.push(...asyncApplyFunctions);
+        interceptorOptions.apply.push(...getInterceptorApplyFunctions(plugin));
     });
 
     for (const name of Object.keys(model.$actions)) {
         const fn = model.$actions[name];
         if (typeof fn === 'function') {
-            // 存私有无插件函数
+            // 存原始无插件方法
             model.$methods[name] = fn.bind(ctx);
-            model.$actions[name] = createInterceptedAction(fn, ctx, interceptorOptions).bind(ctx);
-            // model.$actions['_' + name] = fn.bind(ctx);
+            model.$actions[name] = createInterceptedAction(
+                fn,
+                ctx,
+                name,
+                [...applyFunctions, ...interceptorOptions.apply],
+            ).bind(ctx);
             _proxy(model, '$actions', name);
         }
     }
@@ -145,46 +132,54 @@ export function createValtioModel<S extends object, A extends object, D extends 
         plugin.setup?.(ctx, options);
     });
 
-    const lifecycle = {} as ValtioModelLifecycle<S, A, D>;
+    const lifecycle = {} as StoreLifecycle<S, A, D>;
     if (onStateChange) {
         lifecycle.onStateChange = onStateChange?.bind(ctx);
     }
     if (onInitialization) {
         lifecycle.onInitialization = onInitialization?.bind(ctx);
-        // model.$plugins.forEach(plugin => {
-        //     plugin.beforeInitialization?.(ctx, options);
-        // });
         lifecycle.onInitialization.call(ctx);
-        // model.$plugins.forEach(plugin => {
-        //     plugin.afterInitialization?.(ctx, options);
-        // });
     }
     createSubscribe(model, lifecycle);
     return ctx;
 }
 
-
+/** 统一 action 拦截器：洋葱模型 + 调用链上下文 + 结果 thenable 分派 */
 function createInterceptedAction<F extends Function>(
     fn: F,
     model: any,
-    middleware: CreateValtioModelInterceptorOptions,
+    name: string,
+    middlewares: UnifiedApply[],
 ) {
-    const isAsync = isAsyncFunction(fn);
-    const { async = [], sync = [] } = middleware;
-    if (isAsync) {
-        return new Proxy(fn, {
-            apply: createAsyncMiddlewarePipeline([...(asyncApplyFunctions || []), ...async], model),
-        });
-    } else {
-        return new Proxy(fn, {
-            apply: createSyncMiddlewarePipeline([...(applyFunctions || []), ...sync], model),
-        });
-    }
+    const declaredAsync = isAsyncFunction(fn); // 包装期计算一次
+    return new Proxy(fn, {
+        apply(target, thisArg, argArray) {
+            return withCallFrame(name, frame => {
+                const ctx = createMiddlewareContext(
+                    model,
+                    argArray,
+                    { target, thisArg, argArray },
+                    name,
+                    frame,
+                    declaredAsync
+                );
+                const dispatch = makeDispatcher(
+                    middlewares.length,
+                    () => Reflect.apply(target, thisArg, argArray),
+                    (i, next) => middlewares[i](ctx, next),
+                );
+                const result = dispatch(0);
+                const async = isThenable(result);
+                ctx.isAsync = async;
+                return async ? Promise.resolve(result) : result;
+            });
+        },
+    });
 }
 
 function createSubscribe<S extends object = any, A extends object = any, D extends Derived<S> = Derived<S>>(
-    model: ValtioModel<S, A, D>,
-    lifecycle: ValtioModelLifecycle<S, A, D>,
+    model: Store<S, A, D>,
+    lifecycle: StoreLifecycle<S, A, D>,
 ) {
     let oldState = snapshot(model.$state);
     subscribe(model.$state, () => {
@@ -211,42 +206,24 @@ function makeDispatcher(
     return dispatch;
 }
 
-function createSyncMiddlewarePipeline(
-    middlewares: DuskValtio.ApplyFunction<any>[],
+function createMiddlewareContext(
     model: any,
-) {
-    return function(target: Function, thisArg: any, argArray: any[]): any {
-        const ctx = createMiddlewareContext(model, argArray, { target, thisArg, argArray });
-        const dispatch = makeDispatcher(
-            middlewares.length,
-            () => Reflect.apply(target, thisArg, argArray),
-            (i, next) => middlewares[i](ctx, next),
-        );
-        return dispatch(0);
-    };
-}
-
-function createAsyncMiddlewarePipeline(
-    middlewares: DuskValtio.AsyncApplyFunction<any>[],
-    model: any,
-) {
-    return async function(target: Function, thisArg: any, argArray: any[]): Promise<any> {
-        const ctx = createMiddlewareContext(model, argArray, { target, thisArg, argArray });
-        const dispatch = makeDispatcher(
-            middlewares.length,
-            () => Reflect.apply(target, thisArg, argArray),
-            (i, next) => middlewares[i](ctx, async () => await next()),  // ← 异步 here
-        );
-        // dispatch 返回的可能是 Promise（中间件异步）或值（中间件同步但异步版语义）
-        return await dispatch(0);
-    };
-}
-
-function createMiddlewareContext(model, args, origin): DvPluginContext {
+    args: any[],
+    origin: { target: Function; thisArg: any; argArray: any[] },
+    name: string,
+    frame: CallFrame,
+    declaredAsync: boolean,
+): DvPluginContext {
     return {
         model,
+        action: name,
+        fullName: `${model.$namespace}/${name}`,
         params: args,
         origin,
+        depth: frame.depth,
+        callId: frame.callId,
+        timestamp: Date.now(),
+        getState: () => snapshot(model.$state),
+        declaredAsync
     };
 }
-
